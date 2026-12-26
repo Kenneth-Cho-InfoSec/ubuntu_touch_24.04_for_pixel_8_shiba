@@ -26,7 +26,7 @@ and anti-frame-drop optimization report.
 | Wi-Fi 6 (2.4/5 GHz, DNS, auto-connect), Bluetooth (`hci_vhci`) | Hardware video codecs (`gst-hybris` + C2 HALs present) | USB MTP (`mtp-server` expects `/dev/mtp_usb` removed in GKI 6.1; use ADB/SSH) |
 | Audio (Speaker, Earpiece, Mic via PulseAudio AIDL), Haptics (`cs40l26`) | Camera video recording & front/rear switching | Double-tap to wake |
 | Rear Camera photo + flash, All 7 Sensors (`sensorfwd`), Charging/RTC/NTP | Wireless charging, Wi-Fi Hotspot, Bluetooth audio | - |
-| AppArmor (161 profiles, 67 enforce), KVM (`/dev/kvm`), ADB & USB SSH | - | - |
+| AppArmor (161 profiles, 67 enforce), KVM (`/dev/kvm`), Waydroid (Android 13 GAPPS/VANILLA via `sudo shiba-waydroid-setup`), ADB & USB SSH | - | - |
 
 > **Note on the older `v24.04-20261212` release zip:** The initial pre-hardware
 > release zip at
