@@ -1,0 +1,137 @@
+#!/bin/sh
+# One-command Waydroid setup for Google Pixel 8 (shiba) on Ubuntu Touch 24.04 (Halium 16)
+# Usage: sudo shiba-waydroid-setup [--gapps | --vanilla]
+#
+# Pixel 8 (Tensor G3, ARMv9 64-bit-only, Halium 16 API 36) requires:
+#   1. Isolated /dev/anbox-{binder,vndbinder,hwbinder} nodes (separate from Halium 16 /dev/binder)
+#   2. Self-contained MAINLINE waydroid_arm64_only vendor.img (pure 64-bit audio/boringssl HALs;
+#      official HALIUM_16 vendor OTA does not exist yet on ota.waydro.id)
+#   3. 64-bit-only init.zygote64.rc overlay + arm64-v8a ABI properties
+#   4. ANGLE + SwiftShader Vulkan (ro.hardware.egl=angle, ro.hardware.vulkan=pastel,
+#      ro.hardware.gralloc=default), paired with our images.py patch preserving MAINLINE EGL
+set -eu
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "ERROR: Please run as root (e.g. sudo shiba-waydroid-setup --gapps)" >&2
+    exit 1
+fi
+
+SYSTEM_TYPE="GAPPS"
+case "${1:-}" in
+    --vanilla|-v) SYSTEM_TYPE="VANILLA" ;;
+    --gapps|-g|"") SYSTEM_TYPE="GAPPS" ;;
+    -h|--help)
+        echo "Usage: sudo shiba-waydroid-setup [--gapps | --vanilla]"
+        exit 0
+        ;;
+    *)
+        echo "Unknown option: $1 (use --gapps or --vanilla)" >&2
+        exit 1
+        ;;
+esac
+
+SYS_OTA="https://ota.waydro.id/system/lineage/waydroid_arm64/${SYSTEM_TYPE}.json"
+VEN_OTA="https://ota.waydro.id/vendor/waydroid_arm64_only/MAINLINE.json"
+
+chmod 666 /dev/binderfs/anbox-binder /dev/binderfs/anbox-hwbinder /dev/binderfs/anbox-vndbinder 2>/dev/null || true
+mkdir -p /var/lib/waydroid/images /var/lib/waydroid/cache_http \
+         /var/lib/waydroid/rootfs /var/lib/waydroid/overlay \
+         /var/lib/waydroid/overlay_rw /var/lib/waydroid/overlay_work \
+         /var/lib/waydroid/data /var/lib/waydroid/host-permissions \
+         /var/lib/waydroid/lxc /var/lib/waydroid/overlay/system/etc/init/hw
+
+echo "Downloading Waydroid LineageOS 20 (${SYSTEM_TYPE}) + arm64_only MAINLINE vendor..."
+DATETIMES=$(python3 - "$SYS_OTA" "$VEN_OTA" << "PY"
+import hashlib, json, os, sys, urllib.request, zipfile
+
+def fetch_and_extract(ota_url, expected_img):
+    meta = json.loads(urllib.request.urlopen(ota_url, timeout=20).read().decode())["response"][0]
+    dl_url, fname, sha, size, dt = meta["url"], meta["filename"], meta["id"], meta["size"], meta["datetime"]
+    zpath = f"/var/lib/waydroid/cache_http/{fname}"
+    print(f"Downloading {fname} ({size // (1024*1024)} MB) ...", file=sys.stderr, flush=True)
+    req = urllib.request.Request(dl_url, headers={"User-Agent": "Waydroid/1.6.3"})
+    with urllib.request.urlopen(req, timeout=30) as resp, open(zpath, "wb") as out:
+        h = hashlib.sha256(); done = 0; last = -10
+        while True:
+            chunk = resp.read(1024 * 1024)
+            if not chunk:
+                break
+            out.write(chunk); h.update(chunk); done += len(chunk)
+            pct = int(done * 100 / size) if size else 0
+            if pct >= last + 20:
+                print(f"  {fname}: {pct}% ({done // (1024*1024)}/{size // (1024*1024)} MB)", file=sys.stderr, flush=True)
+                last = pct
+    if h.hexdigest() != sha:
+        raise RuntimeError(f"SHA256 mismatch for {fname}: got {h.hexdigest()}, expected {sha}")
+    with zipfile.ZipFile(zpath, "r") as zf:
+        zf.extract(expected_img, "/var/lib/waydroid/images")
+    os.unlink(zpath)
+    return dt
+
+sys_dt = fetch_and_extract(sys.argv[1], "system.img")
+ven_dt = fetch_and_extract(sys.argv[2], "vendor.img")
+print(f"{sys_dt} {ven_dt}")
+PY
+)
+
+SYS_DT=$(echo "$DATETIMES" | awk '{print $1}')
+VEN_DT=$(echo "$DATETIMES" | awk '{print $2}')
+
+# 64-bit-only zygote rc (Pixel 8 Tensor G3 has no 32-bit AArch32 execution)
+cat > /var/lib/waydroid/overlay/system/etc/init/hw/init.zygote64.rc << "EOF"
+service zygote /system/bin/app_process64 -Xzygote /system/bin --zygote --start-system-server --socket-name=zygote
+    class main
+    priority -20
+    user root
+    group root readproc reserved_disk
+    socket zygote stream 660 root system
+    socket usap_pool_primary stream 660 root system
+    onrestart exec_background - system system -- /system/bin/vdc volume abort_fuse
+    onrestart write /sys/power/state on
+    onrestart restart audioserver
+    onrestart restart cameraserver
+    onrestart restart media
+    onrestart restart media.tuner
+    onrestart restart netd
+    onrestart restart wificond
+    task_profiles ProcessCapacityHigh MaxPerformance
+    critical window=${zygote.critical_window.minute:-off} target=zygote-fatal
+EOF
+chmod 644 /var/lib/waydroid/overlay/system/etc/init/hw/init.zygote64.rc
+chown root:root /var/lib/waydroid/overlay/system/etc/init/hw/init.zygote64.rc
+
+cat > /var/lib/waydroid/waydroid.cfg << EOF
+[waydroid]
+arch = arm64
+vendor_type = MAINLINE
+system_datetime = ${SYS_DT}
+vendor_datetime = ${VEN_DT}
+suspend_action = freeze
+mount_overlays = True
+auto_adb = False
+images_path = /var/lib/waydroid/images
+system_ota = ${SYS_OTA}
+vendor_ota = ${VEN_OTA}
+binder = anbox-binder
+vndbinder = anbox-vndbinder
+hwbinder = anbox-hwbinder
+binder_protocol = aidl3
+service_manager_protocol = aidl3
+
+[properties]
+ro.hardware.gralloc = default
+ro.hardware.egl = angle
+ro.hardware.vulkan = pastel
+ro.zygote = zygote64
+ro.product.cpu.abilist = arm64-v8a
+ro.product.cpu.abilist32 =
+ro.product.cpu.abilist64 = arm64-v8a
+ro.system.product.cpu.abilist = arm64-v8a
+ro.system.product.cpu.abilist32 =
+ro.vendor.product.cpu.abilist = arm64-v8a
+ro.vendor.product.cpu.abilist32 =
+EOF
+
+waydroid upgrade -o
+echo "Waydroid (${SYSTEM_TYPE}) configured cleanly for Pixel 8 (shiba)."
+echo "Launch Waydroid from the Lomiri app drawer or run: waydroid show-full-ui"
