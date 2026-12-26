@@ -1,19 +1,39 @@
 # Ubuntu Touch 24.04 for Google Pixel 8 (shiba)
 
-Work in progress community port of Ubuntu Touch 24.04 (Noble,
-24.04-2.x rootfs) to the Google Pixel 8, codename `shiba`, using
-Halium 16.
+Community port of Ubuntu Touch 24.04 (Noble, 24.04-2.x rootfs) to the
+Google Pixel 8, codename `shiba`, using Halium 16 and a LineageOS 23.2
+(Android 16) base.
 
-**Warning: untested on hardware.** This first build was assembled
-on a cloud VM in December 2026 without a physical Pixel 8 available
-for testing. It is expected to need on-device debugging (display,
-audio, camera, sensors, telephony) before daily use. Flash at your
-own risk.
+**Hardware-verified on a physical Pixel 8 (`shiba`).** Boots cleanly into
+Lomiri at **120 Hz** with factory punch-hole/rounded-corner cutouts,
+deterministic `vddd` (`S2MPG14_LDO22`) display bring-up, `0` failed systemd
+units, 161 loaded AppArmor profiles, Wi-Fi 6, Bluetooth, Audio (PulseAudio
+AIDL), Rear Camera + flash, Haptics, NFC, Dual-SIM `ofono` modem, all 7
+core sensors, ADB, and ARM64 KVM acceleration. See
+[`HARDWARE_STATUS.md`](HARDWARE_STATUS.md) for the full empirically
+verified hardware matrix and [`EDGE_CASE_TESTING.md`](EDGE_CASE_TESTING.md)
+for all 20 edge-case stress tests and bring-up fixes.
 
-The flashable zip is split across the release assets of
-[v24.04-20261212](https://github.com/Kenneth-Cho-InfoSec/ubuntu_touch_24.04_for_pixel_8_shiba/releases/tag/v24.04-20261212)
-because it is larger than the 2 GiB GitHub asset limit. See
-"Download and reassemble" below.
+## Hardware Status Overview
+
+| Working (Verified on Pixel 8) | Partial / Untested | Not Working (Halium 16 / GKI 6.1) |
+|---|---|---|
+| Display (60 Hz & 120 Hz, cutouts, sleep/wake, brightness) | Cellular (`ofono` `/slot1` & `/slot2` active; SIM calls/data untested) | Fingerprint (`biometryd` missing AIDL bridge) |
+| GPU (Mali-G715 OpenGL ES 3.2 & Vulkan 1.4.305) | NFC (`/nfc0` enabled & powered; physical tag untested) | Hardware GPS (`gps::Provider` missing legacy hybris lib; network location works) |
+| Touchscreen (`goodix_ts0`, GTI edge-gesture fix) | External USB-C DP (`usbdp-gbinder` active; monitor untested) | Standalone Torchlight (camera LWIS flash works; no `/sys/class/leds` torch) |
+| Wi-Fi 6 (2.4/5 GHz, DNS, auto-connect), Bluetooth (`hci_vhci`) | Hardware video codecs (`gst-hybris` + C2 HALs present) | USB MTP (`mtp-server` expects `/dev/mtp_usb` removed in GKI 6.1; use ADB/SSH) |
+| Audio (Speaker, Earpiece, Mic via PulseAudio AIDL), Haptics (`cs40l26`) | Camera video recording & front/rear switching | Double-tap to wake |
+| Rear Camera photo + flash, All 7 Sensors (`sensorfwd`), Charging/RTC/NTP | Wireless charging, Wi-Fi Hotspot, Bluetooth audio | — |
+| AppArmor (161 profiles, 67 enforce), KVM (`/dev/kvm`), ADB & USB SSH | — | — |
+
+> **Note on the older `v24.04-20261212` release zip:** The initial pre-hardware
+> release zip at
+> [v24.04-20261212](https://github.com/Kenneth-Cho-InfoSec/ubuntu_touch_24.04_for_pixel_8_shiba/releases/tag/v24.04-20261212)
+> predates the on-device bring-up fixes on `master` (notably the `ut-stageE2.sh`
+> rootfs truncation fix, `fixup-overlay-shiba` Android 16 LXC mount fixes,
+> `init_boot` `S2MPG14_LDO22` panel-defer fix, `libgbinder 1.1.52` restore for
+> `ofono`, 120 Hz + cutout config, and AppArmor/EdgeTPU fixes). Rebuild from
+> `master` (or apply the updated `init_boot` + overlays) for a working boot.
 
 ## What is in this build
 
@@ -114,7 +134,11 @@ computer, and an unlocked bootloader.
 - `kernel-patches/` - the shusky `halium.config` fragment and a
   `PATCHES.md` describing every manual kernel and tree edit that
   was needed on top of the tegu patch stack.
-- `TEMPLATE_README.md` - the original Pixel 9a (tegu) port README
+- `HARDWARE_STATUS.md` - empirically verified Pixel 8 hardware
+  compatibility matrix across all subsystems.
+- `EDGE_CASE_TESTING.md` - all 20 edge-case stress tests, root
+  causes, and bring-up fixes verified across consecutive cold boots.
+- `TEMPLATE_README_TEGU.md` - the original Pixel 9a (tegu) port README
   this work was adapted from, kept for provenance and credit.
 
 ## Build mistakes we made (and how to avoid them)
