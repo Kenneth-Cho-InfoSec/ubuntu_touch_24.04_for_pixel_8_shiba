@@ -1,2 +1,12 @@
 ro.product.vendor.device=shiba
 vendor.display.preferred_mode=1080x2400@120
+vendor.primarydisplay.op.peak_refresh_rate=120
+persist.vendor.primarydisplay.op.peak_refresh_rate=120
+debug.sf.early.app.duration=8333333
+debug.sf.early.sf.duration=8333333
+debug.sf.earlyGl.app.duration=8333333
+debug.sf.earlyGl.sf.duration=8333333
+debug.sf.late.app.duration=8333333
+debug.sf.late.sf.duration=6000000
+debug.hwc.use_rate_limiter=0
+vendor.display.dynamic_recomposition=0

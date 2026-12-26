@@ -1,0 +1,12 @@
+[Unit]
+Description=Pixel 8 (shiba) 120 Hz anti-frame-drop performance tuning
+After=lightdm.service lxc-android-config.service
+Wants=lightdm.service lxc-android-config.service
+
+[Service]
+Type=simple
+RemainAfterExit=yes
+ExecStart=/usr/libexec/shiba-perf-tune
+
+[Install]
+WantedBy=multi-user.target
