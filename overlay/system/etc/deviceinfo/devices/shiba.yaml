@@ -1,10 +1,23 @@
-tegu:
-  Name: tegu
-  PrettyName: "Google Pixel 9a"
+shiba:
+  Name: shiba
+  PrettyName: "Google Pixel 8"
   Vendor: Google
   DeviceType: phone
   GridUnit: 23
   WebkitDpr: 2.5
+  CollapsedPanelHeight: 132
+  DisplayCutoutsCollapsed:
+    - "0 0 70 132"
+    - "478 0 124 132"
+    - "1010 0 70 132"
+  DisplayCutoutsCollapsedLight:
+    - "0 0 70 132"
+    - "478 0 124 132"
+    - "1010 0 70 132"
+  DisplayCutoutsExpanded:
+    - "0 0 70 161"
+    - "478 0 124 161"
+    - "1010 0 70 161"
   SupportedOrientations:
     - Portrait
     - InvertedPortrait

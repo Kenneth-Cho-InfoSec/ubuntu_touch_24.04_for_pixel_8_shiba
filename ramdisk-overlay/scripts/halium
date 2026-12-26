@@ -462,6 +462,21 @@ load_kernel_modules() {
 		tell_kmsg "Loading $modname"
 		/sbin/modprobe "$modname" > /dev/kmsg 2>&1
 	done
+
+	# Deterministically load panel-google-bigsurf only after S2MPG14_LDO22 (vddd)
+	# is registered so panel-samsung-drv never misses the optional vddd regulator.
+	if [ -f /etc/modprobe.d/99-shiba-panel-defer.conf ]; then
+		_w=0
+		while [ $_w -lt 50 ]; do
+			if grep -q "^S2MPG14_LDO22$" /sys/class/regulator/regulator.*/name 2>/dev/null; then
+				break
+			fi
+			sleep 0.1
+			_w=$((_w + 1))
+		done
+		tell_kmsg "S2MPG14_LDO22 wait done (${_w}00ms), loading panel-google-bigsurf"
+		MODPROBE_OPTIONS="-v" /sbin/modprobe panel-google-bigsurf > /dev/kmsg 2>&1 || true
+	fi
 }
 
 mountroot() {

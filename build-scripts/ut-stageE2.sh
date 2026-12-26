@@ -5,10 +5,19 @@ cd ~/ut-shiba-port
 echo "=== rootfs usage ==="
 sudo dumpe2fs -h out-fake/rootfs.img 2>/dev/null | grep -iE "block count|free blocks|block size"
 sudo tune2fs -l out-fake/rootfs.img 2>/dev/null | grep -iE "block count|free blocks" || true
-echo "=== shrink rootfs to 4500M ==="
+echo "=== shrink rootfs to fit super (try 4500M, fallback 4700M) ==="
 sudo e2fsck -f -y out-fake/rootfs.img || true
-sudo resize2fs out-fake/rootfs.img 4500M || sudo resize2fs out-fake/rootfs.img 4700M
-sudo truncate -s 4500M out-fake/rootfs.img || sudo truncate -s 4700M out-fake/rootfs.img
+TARGET_SIZE=4500M
+if ! sudo resize2fs out-fake/rootfs.img 4500M; then
+  TARGET_SIZE=4700M
+  sudo resize2fs out-fake/rootfs.img 4700M
+fi
+ACTUAL_BYTES=$(sudo dumpe2fs -h out-fake/rootfs.img 2>/dev/null | awk '/^Block count:/{c=$3} /^Block size:/{s=$3} END{if (c&&s) print c*s}')
+if [ -n "$ACTUAL_BYTES" ]; then
+  sudo truncate -s "$ACTUAL_BYTES" out-fake/rootfs.img
+else
+  sudo truncate -s "$TARGET_SIZE" out-fake/rootfs.img
+fi
 sudo e2fsck -f -y out-fake/rootfs.img || true
 ls -lh out-fake/rootfs.img
 FSBYTES=$(stat -c %s out-fake/rootfs.img); echo FS_BYTES=$FSBYTES

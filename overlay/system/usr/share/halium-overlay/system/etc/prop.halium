@@ -1,1 +1,2 @@
-ro.product.vendor.device=tegu
+ro.product.vendor.device=shiba
+vendor.display.preferred_mode=1080x2400@120
