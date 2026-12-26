@@ -11,8 +11,10 @@ units, 161 loaded AppArmor profiles, Wi-Fi 6, Bluetooth, Audio (PulseAudio
 AIDL), Rear Camera + flash, Haptics, NFC, Dual-SIM `ofono` modem, all 7
 core sensors, ADB, and ARM64 KVM acceleration. See
 [`HARDWARE_STATUS.md`](HARDWARE_STATUS.md) for the full empirically
-verified hardware matrix and [`EDGE_CASE_TESTING.md`](EDGE_CASE_TESTING.md)
-for all 20 edge-case stress tests and bring-up fixes.
+verified hardware matrix, [`EDGE_CASE_TESTING.md`](EDGE_CASE_TESTING.md)
+for all 20 edge-case stress tests and bring-up fixes, and
+[`PERFORMANCE.md`](PERFORMANCE.md) for the 30-sprint 120 Hz performance
+and anti-frame-drop optimization report.
 
 ## Hardware Status Overview
 
@@ -138,6 +140,9 @@ computer, and an unlocked bootloader.
   compatibility matrix across all subsystems.
 - `EDGE_CASE_TESTING.md` - all 20 edge-case stress tests, root
   causes, and bring-up fixes verified across consecutive cold boots.
+- `PERFORMANCE.md` - 30-sprint 120 Hz performance, anti-frame-drop,
+  real-time display pipeline, stress, thermal soak, and idle ODPM power
+  optimization report.
 - `TEMPLATE_README_TEGU.md` - the original Pixel 9a (tegu) port README
   this work was adapted from, kept for provenance and credit.
 

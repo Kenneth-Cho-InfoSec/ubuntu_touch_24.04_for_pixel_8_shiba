@@ -45,5 +45,8 @@ lxc.mount.entry = /run/lxc-android-sysrq-dummy proc/sysrq-trigger none bind,crea
 # Share host cgroup hierarchy for cgroups v2 (Android's libprocessgroup needs it)
 lxc.mount.entry = /sys/fs/cgroup sys/fs/cgroup none rw,bind,create=dir 0 0
 
+# Dummy writable /dev/cpuset nodes for Pixel powerhint.json (silences libperfmgr 10Hz logcat spam)
+lxc.mount.entry = /run/lxc-android-cpuset dev/cpuset none rw,bind,create=dir,optional 0 0
+
 # Block Trusty TEE IPC device (services crash-loop without it but don't cause kernel panics)
 # lxc.mount.entry = /dev/null dev/trusty-ipc-dev0 none bind,create=file,optional 0 0

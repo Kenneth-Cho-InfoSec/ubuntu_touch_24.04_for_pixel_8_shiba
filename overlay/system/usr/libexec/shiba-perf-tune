@@ -1,0 +1,223 @@
+#!/bin/sh
+# Pixel 8 (shiba) 120 Hz anti-frame-drop performance tuning (Sprints 1-30)
+# Applied once after boot (zero background polling daemon overhead).
+
+# 0. Re-apply VM/sched/network sysctls after Android LXC vendor init
+sysctl -p /etc/sysctl.d/90-shiba-perf.conf >/dev/null 2>&1 || true
+
+# 1. CPU sched_pixel fast ramp for 120 Hz (8.33 ms frame budget)
+echo 8 > /sys/devices/system/cpu/cpufreq/policy0/sched_pixel/response_time_ms 2>/dev/null || true
+echo 1704000 > /sys/devices/system/cpu/cpufreq/policy0/sched_pixel/limit_frequency 2>/dev/null || true
+echo 12 > /sys/devices/system/cpu/cpufreq/policy4/sched_pixel/response_time_ms 2>/dev/null || true
+echo 2367000 > /sys/devices/system/cpu/cpufreq/policy4/sched_pixel/limit_frequency 2>/dev/null || true
+echo 20 > /sys/devices/system/cpu/cpufreq/policy8/sched_pixel/response_time_ms 2>/dev/null || true
+echo 2914000 > /sys/devices/system/cpu/cpufreq/policy8/sched_pixel/limit_frequency 2>/dev/null || true
+
+# 2. OLED panel idle exit hysteresis (keep 120 Hz across short pauses, enter 60 Hz idle after 500 ms)
+echo 500 > /sys/class/drm/card0-DSI-1/panel/idle_delay_ms 2>/dev/null || true
+
+# 3. Mali-G715 GPU DVFS & CSF microarchitecture tuning for 120 Hz
+#    mcu_shader_pwroff_timeout_ns=10ms (>8.33ms frame) avoids 120/s shader-core power-cycles while rendering,
+#    yet still powers shader cores completely off 10ms after animations stop (0 mW idle penalty).
+MALI=/sys/devices/platform/1f000000.mali
+if [ -d "$MALI" ]; then
+    echo 8 > "$MALI/dvfs_period" 2>/dev/null || true
+    echo 15 > "$MALI/capacity_headroom" 2>/dev/null || true
+    echo 12000000 > "$MALI/idle_hysteresis_time_ns" 2>/dev/null || true
+    echo 10000000 > "$MALI/mcu_shader_pwroff_timeout_ns" 2>/dev/null || true
+    echo 2 > "$MALI/capacity_history_depth" 2>/dev/null || true
+    echo 8 > "$MALI/csg_scheduling_period" 2>/dev/null || true
+fi
+
+# 4. Tensor G3 devfreq LPDDR5X MIF fast sampling for bursty 120 Hz texture uploads
+echo 8 > /sys/class/devfreq/17000010.devfreq_mif/interactive/min_sample_time 2>/dev/null || true
+echo 40 > /sys/class/devfreq/17000010.devfreq_mif/interactive/hold_sample_time 2>/dev/null || true
+
+# 5. Tensor G3 vendor_sched: enable efficient OPP skipping + tune hardware `sf` compositor group
+echo 1 > /proc/vendor_sched/skip_inefficient_opps 2>/dev/null || true
+echo 1 > /proc/vendor_sched/groups/sf/prefer_idle 2>/dev/null || true
+echo 1 > /proc/vendor_sched/groups/sf/auto_prefer_fit 2>/dev/null || true
+echo 2 > /proc/vendor_sched/groups/sf/rampup_multiplier 2>/dev/null || true
+
+# 6. Enable Multi-Gen LRU (MGLRU) with 1000 ms working-set protection
+echo y > /sys/kernel/mm/lru_gen/enabled 2>/dev/null || true
+echo 1000 > /sys/kernel/mm/lru_gen/min_ttl_ms 2>/dev/null || true
+
+# 7. Spread display, GPU, touch/SPI/I2C, UFS, and PCIe IRQs off CPU0 (cmdline has irqaffinity=0)
+set_irq_mask() {
+    pat="$1"
+    mask="$2"
+    for irq in $(grep -iE "$pat" /proc/interrupts | awk -F: '{print $1}' | tr -d ' '); do
+        echo "$mask" > "/proc/irq/$irq/smp_affinity" 2>/dev/null || true
+    done
+}
+set_irq_mask '19470000\.drmdecon|19440000\.drmdsim|19900000\.drmdpp' 10
+set_irq_mask '1f000000\.mali' 20
+set_irq_mask 'spi-s3c64xx|10980000\.hsi2c' 40
+set_irq_mask 'ufshcd' 04
+set_irq_mask 'exynos-pcie-msi0' 08
+
+# Pin Goodix GT9916S threaded touch IRQ off CPU0 onto A715 CPU6
+for tid in $(pgrep -f 'irq/.*goodix_ts' 2>/dev/null); do
+    taskset -cp 6 "$tid" >/dev/null 2>&1 || true
+    uclampset -p "$tid" -m 128 >/dev/null 2>&1 || true
+done
+
+# 8. UFS 3.1 storage latency tuning + noatime on ext4 data=journal userdata/home
+echo kyber > /sys/block/sda/queue/scheduler 2>/dev/null || true
+for b in /sys/block/sda /sys/block/dm-*; do
+    [ -w "$b/queue/read_ahead_kb" ] && echo 128 > "$b/queue/read_ahead_kb" 2>/dev/null || true
+    [ -w "$b/queue/iostats" ] && echo 0 > "$b/queue/iostats" 2>/dev/null || true
+    [ -w "$b/queue/rq_affinity" ] && echo 0 > "$b/queue/rq_affinity" 2>/dev/null || true
+done
+mount -o remount,noatime /userdata 2>/dev/null || true
+mount -o remount,noatime /home 2>/dev/null || true
+
+# 9. Stop unused Android telemetry/tracing daemons inside LXC to save CPU/wakeups
+for svc in traced traced_probes statsd incidentd pixelstats_vendor \
+           edgetpu_logging gxp_logging vendor.sscoredump \
+           vendor.dumpstate-default vendor.modem_ml_svc_sit trusty_metricsd; do
+    lxc-attach -n android -- /system/bin/stop "$svc" 2>/dev/null || true
+done
+
+# 10. Wait up to 45s for Lomiri shell (and up to 5s more for maliit-server), then apply
+#     end-to-end RT display pipeline + surgical per-thread uclamp (0 on idle VSync binder relays!).
+_w=0
+while [ $_w -lt 45 ]; do
+    pgrep -f '^(/usr/bin/)?lomiri --mode' >/dev/null 2>&1 && break
+    sleep 1
+    _w=$((_w + 1))
+done
+_w=0
+while [ $_w -lt 5 ]; do
+    pgrep -f '^(/usr/bin/)?maliit-server' >/dev/null 2>&1 && break
+    sleep 1
+    _w=$((_w + 1))
+done
+sleep 2
+
+# 10a. lomiri-system-compositor: RT Mir/Comp & Mir/Input in sf group; binder:* stays uclamp=0 (no idle policy4 thrashing!)
+for pid in $(pgrep -f '^(/usr/s?bin/)?lomiri-system-compositor' 2>/dev/null); do
+    [ "$pid" = "$$" ] && continue
+    [ -w "$MALI/add_prioritized_process" ] && echo "$pid" > "$MALI/add_prioritized_process" 2>/dev/null || true
+    for tdir in "/proc/$pid/task"/*; do
+        tid="${tdir##*/}"
+        comm=$(cat "$tdir/comm" 2>/dev/null)
+        case "$comm" in
+            Mir/Comp)
+                chrt -f -p 4 "$tid" >/dev/null 2>&1 || true
+                uclampset -p "$tid" -m 320 >/dev/null 2>&1 || true
+                echo "$tid" > /proc/vendor_sched/groups/sf/set_task_group 2>/dev/null || true
+                ;;
+            Mir/Input*)
+                chrt -f -p 5 "$tid" >/dev/null 2>&1 || true
+                uclampset -p "$tid" -m 256 >/dev/null 2>&1 || true
+                echo "$tid" > /proc/vendor_sched/groups/sf/set_task_group 2>/dev/null || true
+                ;;
+            binder:*)
+                chrt -o -p 0 "$tid" >/dev/null 2>&1 || true
+                renice -n -19 -p "$tid" >/dev/null 2>&1 || true
+                uclampset -p "$tid" -m 0 >/dev/null 2>&1 || true
+                echo "$tid" > /proc/vendor_sched/groups/sys/set_task_group 2>/dev/null || true
+                ;;
+            mali-*)
+                renice -n -18 -p "$tid" >/dev/null 2>&1 || true
+                uclampset -p "$tid" -m 256 >/dev/null 2>&1 || true
+                echo "$tid" > /proc/vendor_sched/groups/sf/set_task_group 2>/dev/null || true
+                ;;
+            *)
+                renice -n -18 -p "$tid" >/dev/null 2>&1 || true
+                ;;
+        esac
+    done
+done
+
+# 10b. HWC3: RT MPPThread in sf group; idle 120 Hz vsync/binder threads nice -19 with uclamp=0
+for pid in $(pgrep -f '^/vendor/bin/hw/android\.hardware\.composer\.hwc3-service\.pixel' 2>/dev/null); do
+    [ "$pid" = "$$" ] && continue
+    for tdir in "/proc/$pid/task"/*; do
+        tid="${tdir##*/}"
+        comm=$(cat "$tdir/comm" 2>/dev/null)
+        case "$comm" in
+            MPPThread*)
+                chrt -f -p 4 "$tid" >/dev/null 2>&1 || true
+                uclampset -p "$tid" -m 128 >/dev/null 2>&1 || true
+                echo "$tid" > /proc/vendor_sched/groups/sf/set_task_group 2>/dev/null || true
+                ;;
+            vsync|drm-event-liste|binder:*)
+                renice -n -19 -p "$tid" >/dev/null 2>&1 || true
+                uclampset -p "$tid" -m 0 >/dev/null 2>&1 || true
+                echo "$tid" > /proc/vendor_sched/groups/sys/set_task_group 2>/dev/null || true
+                ;;
+            *)
+                renice -n -15 -p "$tid" >/dev/null 2>&1 || true
+                ;;
+        esac
+    done
+done
+
+# 10c. Lomiri shell: RT QSGRenderThread / Mir/Input / MirServerThread / main thread in sf group
+for pid in $(pgrep -f '^(/usr/bin/)?lomiri --mode' 2>/dev/null); do
+    [ "$pid" = "$$" ] && continue
+    [ -w "$MALI/add_prioritized_process" ] && echo "$pid" > "$MALI/add_prioritized_process" 2>/dev/null || true
+    for tdir in "/proc/$pid/task"/*; do
+        tid="${tdir##*/}"
+        comm=$(cat "$tdir/comm" 2>/dev/null)
+        case "$comm" in
+            QSGRenderThread)
+                chrt -f -p 3 "$tid" >/dev/null 2>&1 || true
+                uclampset -p "$tid" -m 320 >/dev/null 2>&1 || true
+                echo "$tid" > /proc/vendor_sched/groups/sf/set_task_group 2>/dev/null || true
+                ;;
+            Mir/Input*)
+                chrt -f -p 5 "$tid" >/dev/null 2>&1 || true
+                uclampset -p "$tid" -m 256 >/dev/null 2>&1 || true
+                echo "$tid" > /proc/vendor_sched/groups/sf/set_task_group 2>/dev/null || true
+                ;;
+            MirServerThread|Mir/IPC)
+                chrt -r -p 3 "$tid" >/dev/null 2>&1 || true
+                uclampset -p "$tid" -m 256 >/dev/null 2>&1 || true
+                echo "$tid" > /proc/vendor_sched/groups/sf/set_task_group 2>/dev/null || true
+                ;;
+            lomiri)
+                if [ "$tid" = "$pid" ]; then
+                    chrt -r -p 2 "$tid" >/dev/null 2>&1 || true
+                    uclampset -p "$tid" -m 256 >/dev/null 2>&1 || true
+                    echo "$tid" > /proc/vendor_sched/groups/sf/set_task_group 2>/dev/null || true
+                else
+                    renice -n -15 -p "$tid" >/dev/null 2>&1 || true
+                fi
+                ;;
+            *)
+                renice -n -15 -p "$tid" >/dev/null 2>&1 || true
+                ;;
+        esac
+    done
+done
+
+# Pin Goodix GT9916S threaded touch IRQ off CPU0 onto A715 CPU6 (after input driver is up)
+for tid in $(pgrep -f 'irq/.*goodix_ts' 2>/dev/null); do
+    taskset -cp 6 "$tid" >/dev/null 2>&1 || true
+    uclampset -p "$tid" -m 128 >/dev/null 2>&1 || true
+done
+
+# 10d. Supporting HALs & keyboard/audio (gralloc allocator, AoC audio HAL, Mali kcpuq, maliit-server, pulseaudio)
+tune_proc_group() {
+    pat="$1"; nice_val="$2"; uclamp_min="$3"; grp="$4"
+    for pid in $(pgrep -f "$pat" 2>/dev/null); do
+        [ "$pid" = "$$" ] && continue
+        for tdir in "/proc/$pid/task"/*; do
+            tid="${tdir##*/}"
+            [ -n "$tid" ] && renice -n "$nice_val" -p "$tid" >/dev/null 2>&1 || true
+        done
+        [ "$uclamp_min" -gt 0 ] && uclampset -a -p "$pid" -m "$uclamp_min" >/dev/null 2>&1 || true
+        [ -n "$grp" ] && echo "$pid" > "/proc/vendor_sched/groups/$grp/set_proc_group" 2>/dev/null || true
+    done
+}
+tune_proc_group 'graphics\.allocator-V2-service' -10 128 sf
+tune_proc_group 'android\.hardware\.audio\.service-aidl\.aoc' -10 128 sf
+tune_proc_group 'mali-kcpuq-kthread' -10 0 sf
+tune_proc_group '^(/usr/bin/)?maliit-server' -5 160 sf
+tune_proc_group '^/usr/bin/pulseaudio' -11 64 ""
+
+exit 0

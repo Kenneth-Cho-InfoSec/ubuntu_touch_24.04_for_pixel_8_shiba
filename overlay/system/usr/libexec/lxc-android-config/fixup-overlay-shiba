@@ -90,10 +90,59 @@ sed -i '/reboot_on_failure/d' /android/system/etc/init/hw/init.rc 2>/dev/null ||
 find /android/vendor/etc/init/ -name '*.rc' -exec \
     sed -i '/reboot_on_failure/d' {} +
 
+# Provide dummy writable /dev/cpuset nodes expected by Pixel powerhint.json
+# (bind-mounted into LXC dev/cpuset via /var/lib/lxc/android/config) so
+# libperfmgr does not spam logcat 10x/sec with fd=-1 write failures.
+mkdir -p /run/lxc-android-cpuset
+chmod 755 /run/lxc-android-cpuset
+for grp in foreground camera-daemon camera-daemon-high-group camera-daemon-mid-group camera-daemon-mid-high-group; do
+    mkdir -p "/run/lxc-android-cpuset/${grp}"
+    printf '0-8\n' > "/run/lxc-android-cpuset/${grp}/cpus"
+    chmod 666 "/run/lxc-android-cpuset/${grp}/cpus"
+done
+
 # Disable crash-looping edgetpu_app_service (SIGABRT in libmeminfo.so every 5s)
 if [ -f /android/system/system_ext/etc/init/vendor.google.edgetpu_app_service@1.0-service.rc ]; then
     log "Masking crash-looping edgetpu_app_service .rc"
     mount --bind /dev/null /android/system/system_ext/etc/init/vendor.google.edgetpu_app_service@1.0-service.rc || true
+fi
+
+# Prevent Android vendor init and power HAL (libperfmgr) from clobbering
+# our 120 Hz sched_pixel, Mali DVFS, and VM sysctl tunings after boot_completed.
+sed -i 's/write \/proc\/sys\/vm\/swappiness .*/write \/proc\/sys\/vm\/swappiness 30/' \
+    /android/vendor/etc/init/init.pixel-mm-gs.rc 2>/dev/null || true
+sed -i -e 's/write \/proc\/sys\/vm\/dirty_background_ratio .*/write \/proc\/sys\/vm\/dirty_background_ratio 5/' \
+    -e 's/policy0\/sched_pixel\/limit_frequency .*/policy0\/sched_pixel\/limit_frequency 1704000/' \
+    -e 's/policy4\/sched_pixel\/limit_frequency .*/policy4\/sched_pixel\/limit_frequency 2367000/' \
+    -e 's/policy8\/sched_pixel\/limit_frequency .*/policy8\/sched_pixel\/limit_frequency 2914000/' \
+    /android/vendor/etc/init/hw/init.zuma.rc 2>/dev/null || true
+if [ -f /android/vendor/etc/powerhint.json ] && command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json
+p = "/android/vendor/etc/powerhint.json"
+d = json.load(open(p))
+overrides = {
+    "CPULittleClusterResponseTimeMs": "8",
+    "CPUMidClusterResponseTimeMs": "12",
+    "CPUBigClusterResponseTimeMs": "20",
+    "GPUDvfsPeriod": "8",
+    "PMU_LIT_LIMIT_FREQ": "1704000",
+    "PMU_MID_LIMIT_FREQ": "2367000",
+    "PMU_BIG_LIMIT_FREQ": "2914000",
+}
+for n in d.get("Nodes", []):
+    name = n.get("Name")
+    if name in overrides:
+        target = overrides[name]
+        # Keep every original Value so all Actions stay valid (libperfmgr validates Action strings!)
+        vals = list(n.get("Values", []))
+        if target not in vals:
+            vals.insert(0, target)
+        n["Values"] = vals
+        n["DefaultIndex"] = vals.index(target)
+with open(p, "w") as f:
+    json.dump(d, f, indent=2)
+' 2>/dev/null || log "WARNING: failed to patch powerhint.json"
 fi
 
 # Re-bind /android to /var/lib/lxc/android/rootfs so LXC sees the new
