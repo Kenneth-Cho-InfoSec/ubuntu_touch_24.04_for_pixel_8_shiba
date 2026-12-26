@@ -42,7 +42,7 @@ load-module module-switch-on-connect
 load-module module-null-sink sink_name=sink.fake.sco rate=8000 channels=1
 load-module module-null-source source_name=source.fake.sco rate=8000 channels=1
 
-### Pixel 9a / Android 16 AIDL audio HAL:
+### Pixel 8 (shiba) / Android 16 AIDL audio HAL:
 ### Prefer the upstream-derived droid card with the AIDL backend
 ### (builds dm_config_device from IModule::getAudioPorts at load
 ### time - no audio_policy_configuration.xml on disk, no hidl_compat
