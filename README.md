@@ -20,6 +20,8 @@ and anti-frame-drop optimization report.
 
 <p align="center">
   <img src="screenshots/01_lomiri_desktop.png" width="280" alt="Ubuntu Touch 24.04 Lomiri on Google Pixel 8 (shiba)" />
+  &nbsp;&nbsp;
+  <img src="screenshots/02_system_information.png" width="280" alt="Ubuntu Touch 24.04 System Information on Google Pixel 8 (shiba)" />
 </p>
 
 ## Hardware Status Overview
