@@ -16,6 +16,12 @@ for all 20 edge-case stress tests and bring-up fixes, and
 [`PERFORMANCE.md`](PERFORMANCE.md) for the 30-sprint 120 Hz performance
 and anti-frame-drop optimization report.
 
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/01_lomiri_desktop.png" width="280" alt="Ubuntu Touch 24.04 Lomiri on Google Pixel 8 (shiba)" />
+</p>
+
 ## Hardware Status Overview
 
 | Working (Verified on Pixel 8) | Partial / Untested | Not Working (Halium 16 / GKI 6.1) |
