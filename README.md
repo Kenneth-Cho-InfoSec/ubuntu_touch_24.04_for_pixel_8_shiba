@@ -50,8 +50,7 @@ and anti-frame-drop optimization report.
 
 Device-specific port files (deviceinfo, overlays, ramdisk overlays,
 bootconfig, build scripts) live in this repository root and in
-`build-scripts/`. The original Pixel 9a (tegu) port this was adapted
-from is preserved as `TEMPLATE_README.md`.
+`build-scripts/`.
 
 ## Download and reassemble
 
@@ -133,9 +132,11 @@ computer, and an unlocked bootloader.
   (kernel sync and patches, GSI sync and build, vendor image build,
   device tarball, fake OTA system image generation, super assembly,
   packaging). Stage letters match `ut-stageA` to `ut-stageF`.
-- `kernel-patches/` - the shusky `halium.config` fragment and a
-  `PATCHES.md` describing every manual kernel and tree edit that
-  was needed on top of the tegu patch stack.
+- `kernel-patches/` - the shusky `halium.config` fragment, a one-command
+  `apply.sh` helper, and `PATCHES.md` listing every upstream source repo
+  and manual kernel/tree edit on top of the tegu patch stack.
+- `LICENSE` - Apache-2.0 license for port scripts, overlays, and docs
+  (upstream Linux kernel/LineageOS/UBports components keep their licenses).
 - `HARDWARE_STATUS.md` - empirically verified Pixel 8 hardware
   compatibility matrix across all subsystems.
 - `EDGE_CASE_TESTING.md` - all 20 edge-case stress tests, root
@@ -143,8 +144,6 @@ computer, and an unlocked bootloader.
 - `PERFORMANCE.md` - 30-sprint 120 Hz performance, anti-frame-drop,
   real-time display pipeline, stress, thermal soak, and idle ODPM power
   optimization report.
-- `TEMPLATE_README_TEGU.md` - the original Pixel 9a (tegu) port README
-  this work was adapted from, kept for provenance and credit.
 
 ## Build mistakes we made (and how to avoid them)
 
