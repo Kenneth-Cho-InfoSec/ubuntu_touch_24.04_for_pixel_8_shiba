@@ -3,4 +3,8 @@
 /out
 /workdir
 /images
-
+__pycache__/
+*.pyc
+*.pyo
+*.log
+.DS_Store
