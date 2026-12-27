@@ -95,3 +95,11 @@ Expected out-of-the-box checks on first boot:
 - **`write error (disk full?)` during `unzip`:** Your target directory (commonly `/tmp` on systems using `tmpfs`) does not have enough space for the ~8.0 GB `super.img`. Re-extract under your home directory (`~/ut-shiba`).
 - **`fastboot` stuck on `< waiting for any device >`:** Check your USB cable/port and confirm you are on the bootloader screen (not Ubuntu Touch or recovery).
 - **Boot loops after flashing from an older install:** Make sure you did not skip `fastboot erase userdata` and that all 6 images come from the same release zip.
+- **`ofono` shows 0 modems on `v24.04-20261227-r2`:** The clean-flash test caught that `libgbinder.so.1.1` / `libgbinder-radio.so.1.6` can point to older `1.1.45` / `1.6.1` instead of the installed `1.1.52` / `1.6.6`. Fix once in a root shell (and already fixed in `master`'s `fixup-overlay-shiba`):
+
+  ```bash
+  sudo mount -o remount,rw /
+  sudo ln -sf libgbinder.so.1.1.52 /usr/lib/aarch64-linux-gnu/libgbinder.so.1.1
+  sudo ln -sf libgbinder-radio.so.1.6.6 /usr/lib/aarch64-linux-gnu/libgbinder-radio.so.1.6
+  sudo ldconfig && sudo systemctl restart ofono
+  ```
