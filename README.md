@@ -14,7 +14,8 @@ core sensors, ADB, and ARM64 KVM acceleration. See
 verified hardware matrix, [`EDGE_CASE_TESTING.md`](EDGE_CASE_TESTING.md)
 for all 20 edge-case stress tests and bring-up fixes, and
 [`PERFORMANCE.md`](PERFORMANCE.md) for the 30-sprint 120 Hz performance
-and anti-frame-drop optimization report.
+and anti-frame-drop optimization report, and
+[`INSTALL.md`](INSTALL.md) for the verified from-scratch flashing guide.
 
 ## Screenshots
 
@@ -37,10 +38,10 @@ and anti-frame-drop optimization report.
 | AppArmor (161 profiles, 67 enforce), KVM (`/dev/kvm`), Waydroid (Android 13 GAPPS/VANILLA via `sudo shiba-waydroid-setup`), ADB & USB SSH | - | - |
 
 > **Latest release:**
-> [v24.04-20261227](https://github.com/Kenneth-Cho-InfoSec/ubuntu_touch_24.04_for_pixel_8_shiba/releases/tag/v24.04-20261227)
-> includes the hardware bring-up fixes (`init_boot.img` `S2MPG14_LDO22`
-> panel-defer fix and fixed `super.img` rootfs). The earlier
-> `v24.04-20261212` pre-hardware release is superseded.
+> [v24.04-20261227-r2](https://github.com/Kenneth-Cho-InfoSec/ubuntu_touch_24.04_for_pixel_8_shiba/releases/tag/v24.04-20261227-r2)
+> (clean-flash verified from scratch on a LineageOS-wiped Pixel 8) bakes all
+> `master` overlay fixes directly into `super.img` and `init_boot.img`.
+> Earlier pre-overlay releases (`v24.04-20261212`, `v24.04-20261227`) are superseded.
 
 ## What is in this build
 
@@ -65,7 +66,7 @@ join them in order:
 ```bash
 cat ubuntu-touch-shiba-flashable.zip.part-00 ubuntu-touch-shiba-flashable.zip.part-01 > ubuntu-touch-shiba-flashable.zip
 sha256sum ubuntu-touch-shiba-flashable.zip
-# expected: bfedb11c7a9dd2471fdcf197e1ea73e51c444cd149a7ccf3482a49b98d98aa79
+# expected: 5c7699d02a1bd504e5a6a7d95763707266290fa0af54a988af3a068b40dcf03b
 unzip ubuntu-touch-shiba-flashable.zip
 ```
 
