@@ -141,7 +141,7 @@ computer, and an unlocked bootloader.
 - `kernel-patches/` - the shusky `halium.config` fragment, a one-command
   `apply.sh` helper, and `PATCHES.md` listing every upstream source repo
   and manual kernel/tree edit on top of the tegu patch stack.
-- `LICENSE` - Apache-2.0 license for port scripts, overlays, and docs
+- `LICENSE` - Arcturus Public License v1.0 (ArcPL-1.0) for port scripts, overlays, and docs
   (upstream Linux kernel/LineageOS/UBports components keep their licenses).
 - `HARDWARE_STATUS.md` - empirically verified Pixel 8 hardware
   compatibility matrix across all subsystems.
